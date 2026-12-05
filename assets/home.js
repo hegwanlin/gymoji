@@ -50,23 +50,6 @@
   function every(fn, ms) { timers.push(setInterval(fn, ms)); }
   function clearTimers() { timers.forEach(function (t) { clearTimeout(t); clearInterval(t); }); timers = []; }
 
-  function fmtNum(n, decimals) {
-    return n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-  }
-  function countTo(el, from, to, ms, decimals) {
-    if (!el) return;
-    decimals = decimals || 0;
-    if (reduce) { el.textContent = fmtNum(to, decimals); return; }
-    var start = null;
-    function step(ts) {
-      if (start === null) start = ts;
-      var p = Math.min(1, (ts - start) / ms);
-      var e = 1 - Math.pow(1 - p, 3);
-      el.textContent = fmtNum(from + (to - from) * e, decimals);
-      if (p < 1 && el.isConnected) requestAnimationFrame(step);
-    }
-    requestAnimationFrame(step);
-  }
   function mmss(sec) { var m = Math.floor(sec / 60), s = sec % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
 
   // Show a tap ripple centred on an element inside the phone
@@ -80,100 +63,70 @@
   }
 
   /* ---------- Screen animations ---------- */
-  var elapsed = 68;
+  function q(scr, s) { return scr.querySelector(s); }
+  // Highlight one region of a screenshot, optionally with a tap ripple
+  function focusOn(scr, sel, tapIt) {
+    scr.querySelectorAll(".spot").forEach(function (s) { s.classList.remove("on"); });
+    var el = sel && q(scr, sel);
+    if (!el) return;
+    el.classList.add("on");
+    if (tapIt) tapOn(scr, el);
+  }
+  function loop(i, scr, ms) { later(function () { clearTimers(); players[i](scr); }, ms); }
+
   var players = [
-    // 01 Workout: rate the set, tick it, volume updates, rest timer starts
+    // 01 Home: start the next routine, or log supplements and condition first
     function (scr) {
-      var target = scr.querySelector(".set.target");
-      var fill = target.querySelector(".fill-anim");
-      var pill = scr.querySelector(".rest-pill");
-      var rest = scr.querySelector("[data-rest]");
-      var vol = scr.querySelector("[data-vol]");
-      var volTop = scr.querySelector("[data-vol-top]");
-      var sets = scr.querySelector("[data-sets]");
-      target.classList.remove("done"); fill.classList.remove("on"); pill.classList.remove("on");
-      vol.textContent = "900"; volTop.textContent = "900"; sets.textContent = "2/24"; rest.textContent = "2:30";
-      every(function () { elapsed++; scr.querySelector("[data-elapsed]").textContent = mmss(elapsed); }, 1000);
-      if (reduce) { target.classList.add("done"); fill.classList.add("on"); pill.classList.add("on"); vol.textContent = "1,530"; volTop.textContent = "1,530"; sets.textContent = "3/24"; return; }
-      later(function () { tapOn(scr, target.querySelector(".slider")); fill.classList.add("on"); }, 700);
-      later(function () {
-        tapOn(scr, target.querySelector(".tick"));
-        target.classList.add("done");
-        sets.textContent = "3/24";
-        countTo(vol, 900, 1530, 700); countTo(volTop, 900, 1530, 700);
-      }, 2000);
-      later(function () {
-        pill.classList.add("on");
-        var left = 150;
-        every(function () { left = Math.max(0, left - 1); rest.textContent = mmss(left); }, 1000);
-      }, 2600);
-      later(function () { clearTimers(); players[0](scr); }, 9000);
+      focusOn(scr, null);
+      later(function () { focusOn(scr, ".s2", true); }, 700);
+      later(function () { focusOn(scr, ".s1", true); }, 2600);
+      if (!reduce) loop(0, scr, 5200);
     },
-    // 02 Lock screen: live activity slides in and counts down
+    // 02 Workout: walk through what can be logged
     function (scr) {
-      var live = scr.querySelector(".live");
-      var t = scr.querySelector("[data-live]");
+      focusOn(scr, null);
+      later(function () { focusOn(scr, ".s1"); }, 600);
+      later(function () { focusOn(scr, ".s2"); }, 2400);
+      later(function () { focusOn(scr, ".s3"); }, 4200);
+      if (!reduce) loop(1, scr, 6600);
+    },
+    // 03 Lock screen: live activity slides in and counts down
+    function (scr) {
+      var live = q(scr, ".live");
+      var t = q(scr, "[data-live]");
       var left = 67;
       t.textContent = mmss(left);
       live.classList.remove("on");
       later(function () { live.classList.add("on"); }, reduce ? 0 : 350);
       every(function () { left = left > 0 ? left - 1 : 67; t.textContent = mmss(left); }, 1000);
     },
-    // 03 Share: numbers count up, rows appear, background options cycle, copy
+    // 04 Share: cycle the background options, then copy
     function (scr) {
-      var card = scr.querySelector(".sh-card");
-      var chips = scr.querySelectorAll(".bg-chips span");
-      var toast = scr.querySelector(".toast");
-      function setBg(i) { card.setAttribute("data-bg", i); chips.forEach(function (c, j) { c.classList.toggle("on", i === j); }); }
-      scr.classList.remove("played"); setBg(0); toast.classList.remove("on");
-      void scr.offsetWidth;
-      scr.classList.add("played");
-      countTo(scr.querySelector("[data-share-vol]"), 0, 12843.5, 1100, 1);
+      var toast = q(scr, ".toast");
+      toast.classList.remove("on"); focusOn(scr, null);
       if (reduce) return;
-      later(function () { tapOn(scr, chips[1]); setBg(1); }, 2200);
-      later(function () { tapOn(scr, chips[2]); setBg(2); }, 3600);
-      later(function () { tapOn(scr, scr.querySelector(".big-btn.primary")); toast.classList.add("on"); }, 5000);
-      later(function () { toast.classList.remove("on"); }, 6300);
-      later(function () { clearTimers(); players[2](scr); }, 8000);
+      later(function () { focusOn(scr, ".c1", true); }, 900);
+      later(function () { focusOn(scr, ".c2", true); }, 2200);
+      later(function () { focusOn(scr, ".c3", true); }, 3500);
+      later(function () { focusOn(scr, ".copy", true); toast.classList.add("on"); }, 4800);
+      loop(3, scr, 6800);
     },
-    // 04 Analysis: total counts up, bars grow, body map fades in
+    // 05 Analysis: muscle volume, then trends and records
     function (scr) {
-      scr.classList.remove("played"); void scr.offsetWidth;
-      scr.classList.add("played");
-      countTo(scr.querySelector("[data-an-vol]"), 0, 84474, 1100);
+      var over = q(scr, ".over");
+      over.classList.remove("on");
+      every(function () { over.classList.toggle("on"); }, 2800);
     },
-    // 05 Exercises: underline moves to 胸, rows stagger in
+    // 06 Insights: open the factor combination page
     function (scr) {
-      var tabs = scr.querySelectorAll(".mtabs span");
-      var line = scr.querySelector(".uline");
-      function underline(i) {
-        tabs.forEach(function (t, j) { t.classList.toggle("on", i === j); });
-        line.style.setProperty("--ux", tabs[i].offsetLeft + "px");
-        line.style.setProperty("--uw", tabs[i].offsetWidth + "px");
-      }
-      underline(0);
-      scr.classList.remove("played"); void scr.offsetWidth;
-      scr.classList.add("played");
+      var page = q(scr, ".push");
+      page.classList.remove("on"); focusOn(scr, null);
       if (reduce) return;
-      later(function () {
-        tapOn(scr, tabs[1]); underline(1);
-        scr.classList.remove("played"); void scr.offsetWidth;
-        later(function () { scr.classList.add("played"); }, 120);
-      }, 1800);
-      later(function () { clearTimers(); players[4](scr); }, 6000);
+      later(function () { focusOn(scr, ".s1", true); }, 1600);
+      later(function () { page.classList.add("on"); }, 2300);
+      loop(5, scr, 6500);
     }
   ];
-
-  /* ---------- Heat map cells for the analysis screen ---------- */
-  var heat = tour.querySelector(".heat");
-  if (heat) {
-    var pattern = "110110010111101101101011";
-    for (var i = 0; i < pattern.length; i++) {
-      var c = document.createElement("i");
-      if (pattern[i] === "1") c.className = "on";
-      heat.appendChild(c);
-    }
-  }
 
   /* ---------- Step switching ---------- */
   function setActive(i) {
